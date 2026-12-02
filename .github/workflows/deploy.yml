@@ -1,14 +1,16 @@
 name: Deploy website
 
+# Builds the site and publishes it two ways, so it works whichever way
+# GitHub Pages is set up in Settings → Pages:
+#   * "Deploy from a branch" (gh-pages / root): the gh-pages branch below.
+#     Pushing that branch usually switches Pages on automatically.
+#   * "GitHub Actions": the deploy-pages job below.
+# Whichever method the repo is not using is skipped without failing the run.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -17,26 +19,77 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - uses: actions/configure-pages@v5
+      # stop GitHub's Jekyll step from touching the built files
+      - run: touch dist/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
-  deploy:
+  publish-branch:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - name: Push the built site to the gh-pages branch
+        run: |
+          cd dist
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    # fails harmlessly when Pages is set to "Deploy from a branch"
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  check:
+    needs: [publish-branch, deploy-pages]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the live site
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"; repo="${GITHUB_REPOSITORY#*/}"; repo="${repo,,}"
+          url="https://${owner}.github.io/${repo}/"
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
+            echo "attempt $i: $url -> HTTP $code"
+            if [ "$code" = "200" ] && curl -s "$url" | grep -q "Physics Stats"; then
+              echo "::notice::Site is live at $url"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::Site not reachable yet. In Settings → Pages set Source to 'Deploy from a branch', branch gh-pages, folder / (root)."
