@@ -1,0 +1,14 @@
+node_modules
+dist
+*.log
+.DS_Store
+__pycache__
+.pytest_cache
+*.pyc
+# keep personal videos out of the repository
+*.mov
+*.MOV
+*.mp4
+*.MP4
+!public/sample.mp4
+*.tsbuildinfo

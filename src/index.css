@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  font-feature-settings: "cv11", "ss01";
+}
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: #0a0c10;
+  color: #e8ebf0;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: rgba(78, 161, 255, 0.35); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #252b37; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+kbd { font-family: "JetBrains Mono", ui-monospace, monospace; }
